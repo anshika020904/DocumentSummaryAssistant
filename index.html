@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Document Summary Assistant</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="container">
+    <h1>Document Summary Assistant</h1>
+
+    <section class="uploader">
+      <label id="drop-area" class="drop-area">
+        <input id="fileElem" type="file" accept=".pdf,.png,.jpg,.jpeg" />
+        <p>Drag & drop a PDF/image here or click to select</p>
+        <small class="hint">Supported: PDF, PNG, JPG. Max size: reasonable for local CPU.</small>
+      </label>
+
+      <div class="controls">
+        <label for="summary_length">Summary length:</label>
+        <select id="summary_length">
+          <option value="short">Short</option>
+          <option value="medium" selected>Medium</option>
+          <option value="long">Long</option>
+        </select>
+
+        <button id="generateBtn" class="btn">Generate Summary</button>
+      </div>
+      <div id="status" class="status"></div>
+    </section>
+
+    <section class="results">
+      <h2>Summary</h2>
+      <div id="summary" class="card empty">No summary yet</div>
+
+      <h3>Key points</h3>
+      <div id="keywords" class="keywords">—</div>
+
+      <h3>Improvement suggestions</h3>
+      <div id="suggestions" class="suggestions">—</div>
+    </section>
+
+    <footer class="foot">
+      <small>Built for technical assessment • Keep server terminal open while using</small>
+    </footer>
+  </main>
+
+<script>
+const fileElem = document.getElementById('fileElem');
+const dropArea = document.getElementById('drop-area');
+const generateBtn = document.getElementById('generateBtn');
+const status = document.getElementById('status');
+
+let selectedFile = null;
+
+['dragenter','dragover','dragleave','drop'].forEach(evt =>
+  dropArea.addEventListener(evt, e => e.preventDefault())
+);
+
+dropArea.addEventListener('drop', e => {
+  const f = e.dataTransfer.files[0];
+  if (f) setFile(f);
+});
+
+dropArea.addEventListener('click', () => fileElem.click());
+fileElem.addEventListener('change', e => setFile(e.target.files[0]));
+
+function setFile(f) {
+  selectedFile = f;
+  dropArea.classList.add('has-file');
+  dropArea.querySelector('p').innerText = f.name;
+  status.innerText = '';
+}
+
+function showStatus(msg, err=false) {
+  status.innerText = msg;
+  status.className = err ? 'status error' : 'status';
+}
+
+async function generate() {
+  if (!selectedFile) {
+    showStatus('Please select a file (PDF or image).', true);
+    return;
+  }
+
+  const allowed = /\.(pdf|png|jpe?g)$/i;
+  if (!allowed.test(selectedFile.name)) {
+    showStatus('Unsupported file type. Use PDF or image.', true);
+    return;
+  }
+
+  // UI loading state
+  generateBtn.disabled = true;
+  generateBtn.innerText = 'Generating...';
+  showStatus('Processing (may take a few seconds)...');
+
+  const fd = new FormData();
+  fd.append('document', selectedFile);
+  fd.append('summary_length', document.getElementById('summary_length').value);
+
+  try {
+    const res = await fetch('/summarize', { method: 'POST', body: fd });
+    if (!res.ok) throw new Error('Server error');
+    const data = await res.json();
+
+    document.getElementById('summary').innerText = data.summary || 'No summary generated.';
+    document.getElementById('keywords').innerText = (data.keywords && data.keywords.join(', ')) || '—';
+    document.getElementById('suggestions').innerText = data.suggestions || '—';
+    showStatus('Done');
+  } catch (err) {
+    console.error(err);
+    showStatus('Error generating summary. See terminal for details.', true);
+  } finally {
+    generateBtn.disabled = false;
+    generateBtn.innerText = 'Generate Summary';
+  }
+}
+
+generateBtn.addEventListener('click', generate);
+
+// keyboard accessibility
+dropArea.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') fileElem.click();
+});
+</script>
+</body>
+</html>
